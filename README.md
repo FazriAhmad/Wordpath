@@ -44,6 +44,4 @@ src/lib/         logika inti: SRS, XP/streak, achievement, rekomendasi — tiap 
 prisma/          schema, migration, seed data
 ```
 
-## Dokumentasi Proses
 
-Catatan lengkap proses pengerjaan (desain database, urutan pengerjaan fitur, bug yang ditemukan saat testing) ada di [`STATUS.md`](STATUS.md) dan [`PRD.md`](PRD.md).
