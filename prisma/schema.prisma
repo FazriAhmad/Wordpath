@@ -1,0 +1,218 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Fase 0: fondasi multi-bahasa ────────────────────────────────
+
+model Language {
+  id          String  @id // "ja", "en"
+  name        String // "Jepang", "Inggris"
+  levelSystem String // "JLPT" | "CEFR"
+  locale      String // BCP-47 buat Web Speech API, mis. "ja-JP", "en-US"
+
+  cards        VocabCard[]
+  decks        Deck[]
+  reviewLogs   ReviewLog[]
+  achievements Achievement[]
+
+  @@map("languages")
+}
+
+model User {
+  id               String    @id @default(cuid())
+  name             String?
+  email            String?   @unique
+  emailVerified    DateTime?
+  image            String?
+  passwordHash     String?
+  totalXp          Int       @default(0)
+  currentStreak    Int       @default(0)
+  longestStreak    Int       @default(0)
+  lastStudyDate    DateTime?
+  activeLanguageId String?
+  reminderEnabled  Boolean   @default(false)
+  reminderTime     String    @default("19:00") // "HH:mm", dicek di sisi client vs jam lokal browser
+
+  accounts     Account[]
+  sessions     Session[]
+  cardProgress CardProgress[]
+  decks        Deck[]
+  reviewLogs   ReviewLog[]
+  favorites    Favorite[]
+  achievements UserAchievement[]
+
+  @@map("users")
+}
+
+// ── Model standar Auth.js (Prisma adapter) ──────────────────────
+
+model Account {
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  @@id([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ── Fase 1: inti belajar ────────────────────────────────────────
+
+model VocabCard {
+  id          String   @id @default(cuid())
+  languageId  String
+  language    Language @relation(fields: [languageId], references: [id])
+  type        String? // "vocab" | "kanji" — cuma relevan buat Jepang
+  word        String
+  reading     String?
+  meaning     String
+  meaningId   String // arti dalam Bahasa Indonesia
+  level       String // "N5".."N1" atau "A1".."C2", tergantung bahasa
+  examples    Json     @default("[]") // ExampleSentence[] { jp/word, reading, en, id? }
+  audioText   String?
+  tags        String[]
+  radical     String?
+  strokeCount Int?
+  onyomi      String?
+  kunyomi     String?
+
+  cardProgress CardProgress[]
+  deckCards    DeckCard[]
+  reviewLogs   ReviewLog[]
+  favorites    Favorite[]
+
+  @@index([languageId, level])
+  @@map("vocab_cards")
+}
+
+model Deck {
+  id          String   @id @default(cuid())
+  languageId  String
+  language    Language @relation(fields: [languageId], references: [id])
+  userId      String? // null = deck bawaan sistem, terisi = custom deck user
+  user        User?    @relation(fields: [userId], references: [id])
+  name        String
+  description String?
+  color       String?
+  icon        String?
+  createdAt   DateTime @default(now())
+
+  cards DeckCard[]
+
+  @@map("decks")
+}
+
+model DeckCard {
+  deckId String
+  deck   Deck      @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  cardId String
+  card   VocabCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([deckId, cardId])
+  @@map("deck_cards")
+}
+
+model CardProgress {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  cardId         String
+  card           VocabCard @relation(fields: [cardId], references: [id])
+  mastery        Int       @default(0) // 0..5
+  easeFactor     Float     @default(2.5)
+  interval       Int       @default(0)
+  repetitions    Int       @default(0)
+  nextReview     DateTime  @default(now())
+  lastReview     DateTime?
+  correctCount   Int       @default(0)
+  incorrectCount Int       @default(0)
+
+  @@unique([userId, cardId])
+  @@index([userId, nextReview])
+  @@map("card_progress")
+}
+
+model ReviewLog {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  cardId     String
+  card       VocabCard @relation(fields: [cardId], references: [id])
+  languageId String
+  language   Language  @relation(fields: [languageId], references: [id])
+  rating     String // "again" | "hard" | "good" | "easy"
+  reviewedAt DateTime  @default(now())
+
+  @@index([userId, languageId, reviewedAt])
+  @@map("review_logs")
+}
+
+model Favorite {
+  userId String
+  user   User      @relation(fields: [userId], references: [id])
+  cardId String
+  card   VocabCard @relation(fields: [cardId], references: [id])
+
+  @@id([userId, cardId])
+  @@map("favorites")
+}
+
+model Achievement {
+  id          String  @id @default(cuid())
+  languageId  String? // null = pencapaian global
+  language    Language? @relation(fields: [languageId], references: [id])
+  title       String
+  description String
+  icon        String
+  xpReward    Int
+  condition   String
+
+  users UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+  unlockedAt    DateTime    @default(now())
+
+  @@id([userId, achievementId])
+  @@map("user_achievements")
+}
